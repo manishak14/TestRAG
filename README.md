@@ -33,6 +33,65 @@ pip install langchain_community langchain chromadb pypdf tiktoken langchain_open
 
 Or run the notebook's initial installation cell.
 
+## Frameworks and Libraries
+
+- **LangChain** — coordinates PDF loading, text splitting, embeddings, vector storage, retrieval, prompt templates, and chat-model invocation.
+- **LangChain Community** — provides integrations such as `PyPDFLoader` and `Chroma`.
+- **LangChain OpenAI** — provides `OpenAIEmbeddings` and `ChatOpenAI`.
+- **ChromaDB** — stores document embeddings locally for similarity search.
+- **PyPDF** — reads PDF files through LangChain's `PyPDFLoader`.
+- **OpenAI-compatible API** — provides embedding and chat-completion models.
+- **Tiktoken** — supports tokenization used by the installed LangChain/OpenAI ecosystem.
+- **Python Standard Libraries** — `glob`, `json`, `os`, and `requests` support file discovery and configuration.
+
+## RAG Flow
+
+The notebook and ChromaDB run in your local Jupyter/Colab environment. LangChain coordinates the workflow and calls the configured OpenAI-compatible API for embeddings and chat completions.
+
+### 1. Index PDF documents
+
+```mermaid
+flowchart LR
+    subgraph LOCAL1["Your local environment"]
+        ARCHIVE["PDF archive"] -->|"Extract PDFs"| FILES["PDF folder"]
+        FILES -->|"PyPDFLoader reads files;<br/>split into chunks"| CHUNKS["Text chunks"]
+        CHROMA1[("ChromaDB<br/>alphabet_db_name")]
+    end
+    subgraph API1["OpenAI-compatible API"]
+        EMBED1["Embedding model"]
+    end
+    CHUNKS -->|"LangChain sends text"| EMBED1
+    EMBED1 -->|"Embeddings returned"| CHROMA1
+```
+
+### 2. Ask a question
+
+```mermaid
+flowchart LR
+    QUESTION["Your question"]
+    subgraph LOCAL2["Your local environment"]
+        LC["LangChain in notebook"]
+        CHROMA2[("ChromaDB<br/>alphabet_db_name")]
+        PROMPT["Prompt: question<br/>+ retrieved text"]
+    end
+    subgraph API2["OpenAI-compatible API"]
+        EMBED2["Embedding model"]
+        CHAT["Chat model<br/>gpt-4o-mini"]
+    end
+    ANSWER["Generated answer"]
+
+    QUESTION --> LC
+    LC -->|"Request query embedding"| EMBED2
+    EMBED2 -->|"Query vector"| LC
+    LC -->|"Similarity search (top 10)"| CHROMA2
+    CHROMA2 -->|"Relevant chunks"| PROMPT
+    QUESTION --> PROMPT
+    PROMPT -->|"Chat completion request"| CHAT
+    CHAT -->|"Response"| ANSWER
+```
+
+`config.json` supplies the API key and base URL used by the notebook's embedding and chat clients. PDF content, chunks, and the ChromaDB store are handled in the notebook's local runtime; embedding and answer-generation requests go to the configured API.
+
 ## Required Files and Configuration
 
 Place the following files in the notebook working directory:
@@ -75,6 +134,27 @@ The notebook unzips the PDF archive and uses `glob` to find every PDF in `gravit
 ### Embeddings and Storage
 
 `OpenAIEmbeddings` converts each chunk into a vector, and `Chroma` stores those vectors locally in `alphabet_db_name`.
+
+## ChromaDB Vector Database
+
+The notebook uses **ChromaDB** as its local vector database. Install the required package with:
+
+```bash
+pip install chromadb
+```
+
+The database is configured in the notebook with:
+
+```python
+CHROMA_PATH = "alphabet_db_name"
+db_chroma = Chroma.from_documents(
+    chunks,
+    embeddings,
+    persist_directory=CHROMA_PATH,
+)
+```
+
+ChromaDB persists the embedded PDF chunks and their metadata in the `alphabet_db_name` directory. On later runs, generated embeddings should be reused carefully because they depend on the selected embedding model.
 
 ### Retrieval
 
